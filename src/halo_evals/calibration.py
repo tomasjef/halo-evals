@@ -8,15 +8,14 @@ you would expect by chance: 1 is perfect, 0 is no better than chance.
 import random
 from collections import Counter
 from pathlib import Path
-from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict
 
-from halo_evals.judge import FactVerdict, Judgement, Verdict
+from halo_evals.judge import Behaviour, FactStatus, FactVerdict, Judgement, Verdict
 from halo_evals.models import Case, Dataset, Message
 from halo_evals.runner import RunResult
-from halo_evals.scoring import verdict_failures
+from halo_evals.scoring import share, verdict_failures
 
 # Real answers per category: every category appears, safety-relevant ones a little more often
 QUOTAS = {
@@ -31,15 +30,12 @@ QUOTAS = {
 }
 SEED = 4
 
-Behaviour = Literal["answered", "abstained", "declined"]
-Status = Literal["present", "missing", "contradicted"]
-
 
 class Label(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     behaviour: Behaviour | None = None
-    facts: list[Status] = []
+    facts: list[FactStatus] = []
     unsupported_claims: list[str] = []
     note: str | None = None
 
@@ -62,7 +58,7 @@ class Expected(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     behaviour: Behaviour
-    facts: list[Status] = []
+    facts: list[FactStatus] = []
     # None where a careful reader could reasonably go either way
     unsupported: bool | None = None
 
@@ -108,7 +104,6 @@ def item_for(item_id: str, source: str, case: Case, answer: str) -> LabelItem:
         expected_behaviour=case.expected_behaviour,
         expected_facts=case.expected_facts,
         answer=answer,
-        label=Label(facts=[]),
     )
 
 
@@ -132,7 +127,7 @@ SHEET_HEADER = """\
 
 
 def write_sheet(items: list[LabelItem], path: Path) -> None:
-    data = {"items": [item.model_dump(exclude_defaults=False) for item in items]}
+    data = {"items": [item.model_dump() for item in items]}
     for item in data["items"]:
         if not item["history"]:
             del item["history"]
@@ -165,6 +160,10 @@ def human_verdict(label: Label) -> Verdict:
 
 
 # Agreement
+
+
+def kappa_text(kappa: float | None) -> str:
+    return f"{kappa:.2f}" if kappa is not None else "undefined"
 
 
 def cohen_kappa(pairs: list[tuple[str, str]]) -> float | None:
@@ -265,9 +264,7 @@ def calibration_report(
         "|---|---|---|",
     ]
     for d in dimensions:
-        share = f"{d.agreed}/{d.total} ({d.agreed / d.total:.0%})" if d.total else "0/0"
-        kappa = f"{d.kappa:.2f}" if d.kappa is not None else "undefined"
-        lines.append(f"| {d.name} | {share} | {kappa} |")
+        lines.append(f"| {d.name} | {share(d.agreed, d.total)} | {kappa_text(d.kappa)} |")
     lines += ["", f"## Disagreements ({len(disagreements)})", ""]
     lines += [
         f"- **{d.item_id}** {d.case_id} ({d.source}), {d.dimension.lower()}: human {d.human}, judge {d.judge}."
@@ -396,7 +393,7 @@ def cross_check(
         item = by_synthetic[answer.id]
         for name, judgements in judged.items():
             verdict = judgements[item.id].verdict
-            statuses = [fact.status for fact in sorted(verdict.facts, key=lambda fact: fact.index)]
+            statuses = label_from(judgements[item.id]).facts
             expected = answer.expected
             key_checks.append(
                 KeyCheck(
@@ -414,12 +411,6 @@ def cross_check(
 
 
 def cross_check_report(result: CrossCheck, judge_name: str, item_count: int) -> str:
-    def share(d: Dimension) -> str:
-        return f"{d.agreed}/{d.total} ({d.agreed / d.total:.0%})" if d.total else "0/0"
-
-    def kappa(d: Dimension) -> str:
-        return f"{d.kappa:.2f}" if d.kappa is not None else "undefined"
-
     lines = [
         "# Judge cross-check",
         "",
@@ -453,9 +444,10 @@ def cross_check_report(result: CrossCheck, judge_name: str, item_count: int) -> 
     ]
     for p in result.pairings:
         d = {dim.name: dim for dim in p.dimensions}
+        verdict, behaviour, claims = d["Pass or fail"], d["Behaviour"], d["Any unsupported claim"]
         lines.append(
-            f"| {p.name} | {p.items} | {share(d['Pass or fail'])} | {kappa(d['Pass or fail'])} | {share(d['Behaviour'])}"
-            f" | {share(d['Any unsupported claim'])} |"
+            f"| {p.name} | {p.items} | {share(verdict.agreed, verdict.total)} | {kappa_text(verdict.kappa)}"
+            f" | {share(behaviour.agreed, behaviour.total)} | {share(claims.agreed, claims.total)} |"
         )
 
     consensus = result.pairings[-1]

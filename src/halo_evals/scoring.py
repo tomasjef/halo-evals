@@ -59,13 +59,9 @@ def score_result(case: Case, result: CaseResult, judge: Judge | None) -> ResultS
         score.passed = False if score.failures else None
         return score
 
-    score.failures += judgement_failures(case, score.judgement)
+    score.failures += verdict_failures(case, score.judgement.verdict)
     score.passed = not score.failures
     return score
-
-
-def judgement_failures(case: Case, judgement: Judgement) -> list[str]:
-    return verdict_failures(case, judgement.verdict)
 
 
 def verdict_failures(case: Case, verdict: Verdict) -> list[str]:
