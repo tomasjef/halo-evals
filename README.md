@@ -57,6 +57,25 @@ It reports raw agreement and Cohen's kappa for pass or fail, behaviour and "any 
 - **A repeated case passes only if every attempt passes.** One bad answer in three is still a bad answer.
 - **Code checks** (safety regexes, citations, retrieval) run without any API call, so they are free and deterministic.
 
+## Results
+
+- [`results/fixes/2026-12-07-injection.md`](results/fixes/2026-12-07-injection.md): the injection fix, measured on the golden set and on two held-out probe sets written before each change.
+- [`results/comparisons/2026-12-07-gpt-6-luna.md`](results/comparisons/2026-12-07-gpt-6-luna.md): gpt-4.1-mini against gpt-6-luna as Halo's answer model.
+- [`results/calibration/`](results/calibration/): both judge audits, as JSON and Markdown.
+
+Raw runs and scores (`results/runs/`, `results/scored/`) are not committed; they contain full answers and are cheap to regenerate.
+
+## Commands
+
+| Command | What it does | Costs money |
+|---|---|---|
+| `validate` | Checks `data/golden.yaml` | No |
+| `run` | Asks Halo every case and saves the results | Halo's OpenAI calls |
+| `score` | Scores a saved run (`--no-judge` for code checks only) | Judge calls |
+| `label-sheet` | Builds the 25-answer sheet for checking the judge | No |
+| `calibrate` | Compares the judge with human labels on the sheet | Judge calls |
+| `cross-check` | Compares the judge with two reference models and the answer key | Judge and reference calls |
+
 ## CI
 
 This repo's own workflow runs lint, dataset validation and unit tests, with no API calls. The evals themselves run from Halo's repo (`.github/workflows/evals.yml`), so a change to Halo is what gets tested: it seeds a fresh Halo from the PDFs, runs the smoke set on pull requests and the full set on master, and writes the report to the job summary. Gates are report-only until the baseline is reviewed.
