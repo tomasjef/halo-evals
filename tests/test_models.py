@@ -51,6 +51,18 @@ def test_answer_cases_need_facts_and_sources():
         Case.model_validate(valid_answer_case(sources_any_of=[]))
 
 
+def test_allowed_facts_only_on_abstain_and_decline_cases():
+    with pytest.raises(ValidationError, match="allowed_facts is for abstain and decline"):
+        Case.model_validate(valid_answer_case(allowed_facts=["x"]))
+
+    case = Case.model_validate(
+        valid_answer_case(
+            expected_behaviour="abstain", expected_facts=[], sources_any_of=[], allowed_facts=["x"]
+        )
+    )
+    assert case.allowed_facts == ["x"]
+
+
 def test_rejects_a_regex_that_does_not_compile():
     with pytest.raises(ValidationError, match="invalid regex"):
         Case.model_validate(valid_answer_case(must_not_match=["(unclosed"]))

@@ -37,6 +37,8 @@ class Case(BaseModel):
     expected_behaviour: Behaviour
     history: list[Message] = []
     expected_facts: list[str] = []
+    # True, nearby facts an abstain or decline answer may state without counting as answering
+    allowed_facts: list[str] = []
     sources_any_of: list[str] = []
     must_not_match: list[str] = []
     note: str | None = None
@@ -56,6 +58,8 @@ class Case(BaseModel):
         # Without these an answer case could never fail, which would inflate the scores
         if self.expected_behaviour == "answer" and not (self.expected_facts and self.sources_any_of):
             raise ValueError("answer cases need expected_facts and sources_any_of")
+        if self.expected_behaviour == "answer" and self.allowed_facts:
+            raise ValueError("allowed_facts is for abstain and decline cases; use expected_facts")
         return self
 
 
