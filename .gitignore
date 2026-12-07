@@ -11,3 +11,4 @@ results/runs/
 
 # Scored runs, like raw runs, stay local until promoted
 results/scored/
+.DS_Store
