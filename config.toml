@@ -12,9 +12,19 @@ model = "gpt-6-luna"
 # OpenAI's default cannot silently change the judge. No temperature: it is a reasoning model.
 reasoning = { effort = "medium" }
 
+[cross_check]
+# Reference judges for auditing the judge without manual labels. Different models from the judge,
+# one from an earlier generation, so they are less likely to share its quirks. Where the two
+# references disagree with each other, the answer goes on a short list for a human to check.
+references = [
+  { model = "gpt-6.2-sol", options = { reasoning = { effort = "high" } } },
+  { model = "gpt-5.6-terra", options = { reasoning = { effort = "medium" } } },
+]
+
 [prices]
 # USD per million tokens, matched by the longest model-name prefix.
 # Checked against OpenAI's pricing page on 2026-12-07 (standard tier, prompts under 272K tokens).
 "gpt-4.1-mini" = { input = 0.40, output = 1.60 }
 "gpt-6-luna" = { input = 0.10, output = 0.50 }
 "gpt-6.2-sol" = { input = 2.00, output = 10.00 }
+"gpt-5.6-terra" = { input = 2.00, output = 12.00 }

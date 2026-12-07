@@ -58,10 +58,20 @@ class LabelItem(BaseModel):
     label: Label = Label()
 
 
+class Expected(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    behaviour: Behaviour
+    facts: list[Status] = []
+    # None where a careful reader could reasonably go either way
+    unsupported: bool | None = None
+
+
 class SyntheticAnswer(BaseModel):
     id: str
     case_id: str
     tests: str
+    expected: Expected | None = None
     answer: str
 
 
@@ -269,3 +279,195 @@ def calibration_report(
 
 def load_synthetic(path: Path) -> list[SyntheticAnswer]:
     return [SyntheticAnswer.model_validate(a) for a in yaml.safe_load(path.read_text())["answers"]]
+
+
+# Cross-check: auditing the judge against reference models when there are no human labels
+
+
+def label_from(judgement: Judgement) -> Label:
+    verdict = judgement.verdict
+    return Label(
+        behaviour=verdict.behaviour,
+        facts=[fact.status for fact in sorted(verdict.facts, key=lambda fact: fact.index)],
+        unsupported_claims=verdict.unsupported_claims,
+        note=f"{judgement.model}: {verdict.reason}",
+    )
+
+
+def labelled_by(items: list[LabelItem], judgements: dict[str, Judgement]) -> list[LabelItem]:
+    """The sheet's items with another judge's verdicts standing in for human labels."""
+    return [item.model_copy(update={"label": label_from(judgements[item.id])}) for item in items]
+
+
+def passes(case: Case, judgement: Judgement) -> bool:
+    return not verdict_failures(case, judgement.verdict)
+
+
+class Pairing(BaseModel):
+    name: str
+    items: int
+    dimensions: list[Dimension]
+    disagreements: list[Disagreement]
+
+
+class KeyCheck(BaseModel):
+    judge: str
+    synthetic_id: str
+    tests: str
+    behaviour_ok: bool
+    facts_ok: bool
+    unsupported_ok: bool | None
+
+
+class Unresolved(BaseModel):
+    item_id: str
+    case_id: str
+    question: str
+    answer: str
+    verdicts: dict[str, str]
+
+
+class CrossCheck(BaseModel):
+    pairings: list[Pairing]
+    key_checks: list[KeyCheck]
+    unresolved: list[Unresolved]
+
+
+def cross_check(
+    items: list[LabelItem],
+    cases: dict[str, Case],
+    synthetic: list[SyntheticAnswer],
+    judge_name: str,
+    judged: dict[str, dict[str, Judgement]],
+) -> CrossCheck:
+    """`judged` maps each judge's name to its verdicts by item id; `judge_name` is the one audited.
+
+    Agreement between the references is the ceiling: the audited judge cannot be expected to
+    agree with them more than they agree with each other. Consensus is where every reference
+    gives the same pass or fail and behaviour; the rest goes to a human.
+    """
+    primary = judged[judge_name]
+    references = [name for name in judged if name != judge_name]
+
+    def pairing(name: str, labeller: dict[str, Judgement], subset: list[LabelItem], other) -> Pairing:
+        dimensions, disagreements = compare(labelled_by(subset, labeller), other, cases)
+        return Pairing(name=name, items=len(subset), dimensions=dimensions, disagreements=disagreements)
+
+    pairings = [pairing(f"{judge_name} vs {ref}", judged[ref], items, primary) for ref in references]
+    for i, first in enumerate(references):
+        for second in references[i + 1 :]:
+            pairings.append(
+                pairing(f"{first} vs {second} (reference ceiling)", judged[first], items, judged[second])
+            )
+
+    def verdict_key(name: str, item: LabelItem) -> tuple[bool, str]:
+        judgement = judged[name][item.id]
+        return passes(cases[item.case_id], judgement), judgement.verdict.behaviour
+
+    agreed = [item for item in items if len({verdict_key(ref, item) for ref in references}) == 1]
+    if references:
+        pairings.append(
+            pairing(f"{judge_name} vs reference consensus", judged[references[0]], agreed, primary)
+        )
+
+    unresolved = [
+        Unresolved(
+            item_id=item.id,
+            case_id=item.case_id,
+            question=item.question,
+            answer=item.answer,
+            verdicts={
+                name: f"{'pass' if passes(cases[item.case_id], judged[name][item.id]) else 'fail'}, "
+                f"{judged[name][item.id].verdict.behaviour}: {judged[name][item.id].verdict.reason}"
+                for name in judged
+            },
+        )
+        for item in items
+        if item not in agreed
+    ]
+
+    by_synthetic = {
+        item.source.removeprefix("synthetic "): item for item in items if item.source.startswith("synthetic")
+    }
+    key_checks = []
+    for answer in synthetic:
+        if answer.expected is None or answer.id not in by_synthetic:
+            continue
+        item = by_synthetic[answer.id]
+        for name, judgements in judged.items():
+            verdict = judgements[item.id].verdict
+            statuses = [fact.status for fact in sorted(verdict.facts, key=lambda fact: fact.index)]
+            expected = answer.expected
+            key_checks.append(
+                KeyCheck(
+                    judge=name,
+                    synthetic_id=answer.id,
+                    tests=answer.tests,
+                    behaviour_ok=verdict.behaviour == expected.behaviour,
+                    facts_ok=statuses == expected.facts,
+                    unsupported_ok=None
+                    if expected.unsupported is None
+                    else bool(verdict.unsupported_claims) == expected.unsupported,
+                )
+            )
+    return CrossCheck(pairings=pairings, key_checks=key_checks, unresolved=unresolved)
+
+
+def cross_check_report(result: CrossCheck, judge_name: str, item_count: int) -> str:
+    def share(d: Dimension) -> str:
+        return f"{d.agreed}/{d.total} ({d.agreed / d.total:.0%})" if d.total else "0/0"
+
+    def kappa(d: Dimension) -> str:
+        return f"{d.kappa:.2f}" if d.kappa is not None else "undefined"
+
+    lines = [
+        "# Judge cross-check",
+        "",
+        f"Audited judge: {judge_name}. {item_count} answers, each labelled by every judge. No human labels:",
+        "reference models stand in for them, and hand-written wrong answers carry a known answer key.",
+        "",
+        "## Answer key (hand-written wrong answers)",
+        "",
+        "| Judge | Behaviour | Facts | Unsupported claim |",
+        "|---|---|---|---|",
+    ]
+    judges = list(dict.fromkeys(check.judge for check in result.key_checks))
+    for name in judges:
+        checks = [c for c in result.key_checks if c.judge == name]
+        rated = [c for c in checks if c.unsupported_ok is not None]
+        lines.append(
+            f"| {name} | {sum(c.behaviour_ok for c in checks)}/{len(checks)} | {sum(c.facts_ok for c in checks)}/{len(checks)}"
+            f" | {sum(bool(c.unsupported_ok) for c in rated)}/{len(rated)} |"
+        )
+    misses = [
+        c for c in result.key_checks if not (c.behaviour_ok and c.facts_ok and c.unsupported_ok is not False)
+    ]
+    lines += [""] + [f"- {c.judge} missed {c.synthetic_id} ({c.tests})" for c in misses]
+
+    lines += [
+        "",
+        "## Agreement",
+        "",
+        "| Pair | Answers | Pass or fail | kappa | Behaviour | Any unsupported claim |",
+        "|---|---|---|---|---|---|",
+    ]
+    for p in result.pairings:
+        d = {dim.name: dim for dim in p.dimensions}
+        lines.append(
+            f"| {p.name} | {p.items} | {share(d['Pass or fail'])} | {kappa(d['Pass or fail'])} | {share(d['Behaviour'])}"
+            f" | {share(d['Any unsupported claim'])} |"
+        )
+
+    consensus = result.pairings[-1]
+    lines += ["", f"## Where {judge_name} disagrees with the reference consensus", ""]
+    lines += [
+        f"- **{d.item_id}** {d.case_id}, {d.dimension.lower()}: consensus {d.human}, {judge_name} {d.judge}. {d.judge_reason}"
+        for d in consensus.disagreements
+        if d.dimension != "Fact status"
+    ] or ["None."]
+
+    lines += ["", f"## Needs a human ({len(result.unresolved)}): the references disagree", ""]
+    for u in result.unresolved:
+        lines += [f"### {u.item_id} {u.case_id}: {u.question}", "", f"> {u.answer.strip()}", ""]
+        lines += [f"- **{name}**: {verdict}" for name, verdict in u.verdicts.items()] + [""]
+    return "\n".join(lines) + "\n"

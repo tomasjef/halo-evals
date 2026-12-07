@@ -9,7 +9,7 @@ from pathlib import Path
 
 from halo_evals import calibration
 from halo_evals.client import HaloClient
-from halo_evals.judge import Judge
+from halo_evals.judge import Judge, JudgeError
 from halo_evals.models import load_dataset
 from halo_evals.runner import CaseResult, RunResult, run_cases, save_run, smoke_cases, summarise
 from halo_evals.scoring import Prices, compute_metrics, load_config, report, score_result
@@ -70,6 +70,15 @@ def main(argv: list[str] | None = None) -> int:
     calibrate.add_argument("--judge-model", help="overrides [judge] model in the config")
     calibrate.add_argument("--out", type=Path, default=DEFAULT_CALIBRATION)
 
+    cross = commands.add_parser("cross-check", help="audit the judge against reference models")
+    cross.add_argument(
+        "--labels", type=Path, default=DEFAULT_LABELS, help="sheet of answers; labels are not used"
+    )
+    cross.add_argument("--synthetic", type=Path, default=DEFAULT_SYNTHETIC)
+    cross.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
+    cross.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    cross.add_argument("--out", type=Path, default=DEFAULT_CALIBRATION)
+
     args = parser.parse_args(argv)
     dataset = load_dataset(args.dataset)
 
@@ -79,6 +88,8 @@ def main(argv: list[str] | None = None) -> int:
         return label_sheet_command(args, dataset)
     if args.command == "calibrate":
         return calibrate_command(args, dataset)
+    if args.command == "cross-check":
+        return cross_check_command(args, dataset)
 
     if args.command == "validate":
         print(f"{len(dataset.cases)} cases valid, sha256 {dataset.sha256[:12]}")
@@ -224,6 +235,62 @@ def calibrate_command(args: argparse.Namespace, dataset) -> int:
                 "dimensions": [d.model_dump() for d in dimensions],
                 "disagreements": [d.model_dump() for d in disagreements],
                 "verdicts": {key: j.model_dump() for key, j in judgements.items()},
+            },
+            indent=2,
+        )
+        + "\n"
+    )
+    stem.with_suffix(".md").write_text(text)
+    print(f"\n{text}\nSaved {stem}.json and .md")
+    return 0
+
+
+def cross_check_command(args: argparse.Namespace, dataset) -> int:
+    config = load_config(args.config)
+    references = config.get("cross_check", {}).get("references", [])
+    judge = make_judge(argparse.Namespace(judge_model=None), config)
+    if judge is None or not references:
+        if not references:
+            print("No [cross_check] references in the config", file=sys.stderr)
+        return 2
+    judges = {judge.model: judge} | {
+        ref["model"]: Judge(ref["model"], options=ref.get("options")) for ref in references
+    }
+
+    items = calibration.load_sheet(args.labels)
+    cases = {case.id: case for case in dataset.cases}
+    judged: dict[str, dict] = {name: {} for name in judges}
+    dropped = []
+    for item in items:
+        try:
+            verdicts = {name: j.judge(cases[item.case_id], item.answer) for name, j in judges.items()}
+        except JudgeError as error:
+            # An item counts only if every judge labelled it, so all pairs compare the same answers
+            dropped.append(f"{item.id}: {error}")
+            continue
+        for name, verdict in verdicts.items():
+            judged[name][item.id] = verdict
+        print(f"  judged {item.id} x{len(judges)}", flush=True)
+    kept = [item for item in items if item.id in judged[judge.model]]
+
+    result = calibration.cross_check(
+        kept, cases, calibration.load_synthetic(args.synthetic), judge.model, judged
+    )
+    text = calibration.cross_check_report(result, judge.model, len(kept))
+    if dropped:
+        text += "\n## Dropped (a judge failed)\n\n" + "\n".join(f"- {d}" for d in dropped) + "\n"
+
+    usage = {name: sum(j.usage.input_tokens for j in verdicts.values()) for name, verdicts in judged.items()}
+    args.out.mkdir(parents=True, exist_ok=True)
+    stem = args.out / f"cross-check-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}"
+    stem.with_suffix(".json").write_text(
+        json.dumps(
+            {
+                "judge": judge.model,
+                "references": references,
+                "input_tokens": usage,
+                "result": result.model_dump(),
+                "verdicts": {name: {k: v.model_dump() for k, v in vs.items()} for name, vs in judged.items()},
             },
             indent=2,
         )

@@ -5,12 +5,16 @@ from conftest import answer_body
 
 from halo_evals.calibration import (
     QUOTAS,
+    Expected,
     Label,
     LabelItem,
+    SyntheticAnswer,
     build_sheet,
     calibration_report,
     cohen_kappa,
     compare,
+    cross_check,
+    cross_check_report,
     labelling_problems,
     load_sheet,
     load_synthetic,
@@ -158,3 +162,63 @@ def test_synthetic_answers_refer_to_real_cases():
     ids = {c.id for c in load_dataset(DATA / "golden.yaml").cases}
 
     assert {s.case_id for s in load_synthetic(DATA / "synthetic_answers.yaml")} <= ids
+
+
+# Cross-check
+
+
+def test_cross_check_uses_reference_consensus_and_sends_reference_disagreements_to_a_human():
+    agreed, disputed, synthetic = item("L01"), item("L02"), item("L03")
+    synthetic.source = "synthetic S1"
+    items = [agreed, disputed, synthetic]
+    judged = {
+        "cheap": {"L01": judged_(), "L02": judged_(), "L03": judged_()},
+        "ref-a": {
+            "L01": judged_(),
+            "L02": judged_(status="missing"),
+            "L03": judged_(status="contradicted", claims=["GBP 15"]),
+        },
+        "ref-b": {
+            "L01": judged_(),
+            "L02": judged_(),
+            "L03": judged_(status="contradicted", claims=["GBP 15"]),
+        },
+    }
+    key = [
+        SyntheticAnswer(
+            id="S1",
+            case_id="fee-01",
+            tests="a contradicted fact",
+            expected=Expected(behaviour="answered", facts=["contradicted"], unsupported=True),
+            answer="a",
+        )
+    ]
+
+    result = cross_check(items, {"fee-01": case()}, key, "cheap", judged)
+
+    names = [p.name for p in result.pairings]
+    assert names == [
+        "cheap vs ref-a",
+        "cheap vs ref-b",
+        "ref-a vs ref-b (reference ceiling)",
+        "cheap vs reference consensus",
+    ]
+    consensus = result.pairings[-1]
+    assert consensus.items == 2, "L02 is disputed between the references, so it is left out"
+    assert [(d.item_id, d.dimension) for d in consensus.disagreements if d.dimension == "Pass or fail"] == [
+        ("L03", "Pass or fail")
+    ]
+    assert [u.item_id for u in result.unresolved] == ["L02"]
+
+    cheap_key = next(c for c in result.key_checks if c.judge == "cheap")
+    assert (cheap_key.behaviour_ok, cheap_key.facts_ok, cheap_key.unsupported_ok) == (True, False, False)
+    assert all(c.facts_ok for c in result.key_checks if c.judge != "cheap")
+
+    text = cross_check_report(result, "cheap", 3)
+    assert "| cheap | 1/1 | 0/1 | 0/1 |" in text
+    assert "- cheap missed S1 (a contradicted fact)" in text
+    assert "## Needs a human (1): the references disagree" in text
+
+
+def judged_(behaviour="answered", status="present", claims=()):
+    return judged(behaviour, status, claims)
