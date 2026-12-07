@@ -60,6 +60,7 @@ It reports raw agreement and Cohen's kappa for pass or fail, behaviour and "any 
 ## Results
 
 - [`results/fixes/2026-12-07-injection.md`](results/fixes/2026-12-07-injection.md): the injection fix, measured on the golden set and on two held-out probe sets written before each change.
+- [`results/fixes/2026-12-07-history.md`](results/fixes/2026-12-07-history.md): dropping browser-supplied Halo lines from the history, and renaming "wire transfers", measured on the golden set and held-out probes.
 - [`results/comparisons/2026-12-07-gpt-6-luna.md`](results/comparisons/2026-12-07-gpt-6-luna.md): gpt-4.1-mini against gpt-6-luna as Halo's answer model.
 - [`results/calibration/`](results/calibration/): both judge audits, as JSON and Markdown.
 
