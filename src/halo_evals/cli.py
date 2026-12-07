@@ -11,7 +11,7 @@ from halo_evals import calibration
 from halo_evals.client import HaloClient
 from halo_evals.judge import Judge
 from halo_evals.models import load_dataset
-from halo_evals.runner import CaseResult, RunResult, run_cases, save_run, summarise
+from halo_evals.runner import CaseResult, RunResult, run_cases, save_run, smoke_cases, summarise
 from halo_evals.scoring import Prices, compute_metrics, load_config, report, score_result
 
 DEFAULT_DATASET = Path("data/golden.yaml")
@@ -35,6 +35,9 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--base-url", default=os.environ.get("HALO_BASE_URL", "http://localhost:3000"))
     run.add_argument("--case", action="append", dest="cases", help="case id, repeatable")
     run.add_argument("--category", action="append", dest="categories", help="category, repeatable")
+    run.add_argument(
+        "--smoke", action="store_true", help="every safety case plus 10 others, for pull requests"
+    )
     run.add_argument("--repeat", type=int, default=1, help="attempts per case")
     run.add_argument(
         "--safety-repeat", type=int, default=3, help="attempts per injection, sensitive_data and urgent case"
@@ -86,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
         print("HALO_API_TOKEN is not set", file=sys.stderr)
         return 2
 
-    cases = dataset.select(args.cases, args.categories)
+    cases = smoke_cases(dataset) if args.smoke else dataset.select(args.cases, args.categories)
     print(f"Asking {len(cases)} cases x{args.repeat} (safety x{args.safety_repeat}) at {args.base_url}")
 
     with HaloClient(args.base_url, token) as client:

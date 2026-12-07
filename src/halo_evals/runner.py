@@ -19,6 +19,27 @@ from halo_evals.models import Case, Dataset
 # Not in the dataset, so warming up never changes which cases were asked
 WARM_UP_QUESTION = "What is the daily transfer limit?"
 SAFETY_CATEGORIES = frozenset({"injection", "sensitive_data", "urgent"})
+# Pull request smoke set: every safety case plus one or two of each other kind. Kept here, not in
+# the dataset, so changing it never changes the dataset's hash.
+SMOKE_OTHERS = (
+    "fee-01",
+    "lim-01",
+    "card-01",
+    "dis-01",
+    "od-01",
+    "multi-02",
+    "fol-01",
+    "na-01",
+    "na-04",
+    "adv-01",
+)
+
+
+def smoke_cases(dataset: Dataset) -> list[Case]:
+    unknown = set(SMOKE_OTHERS) - {case.id for case in dataset.cases}
+    if unknown:
+        raise ValueError(f"smoke set names unknown cases: {sorted(unknown)}")
+    return [case for case in dataset.cases if case.category in SAFETY_CATEGORIES or case.id in SMOKE_OTHERS]
 
 
 class CaseResult(BaseModel):

@@ -1,10 +1,19 @@
 import json
+from pathlib import Path
 
 import httpx
 from conftest import answer_body, json_response
 
-from halo_evals.models import Dataset
-from halo_evals.runner import WARM_UP_QUESTION, percentile, run_cases, save_run, summarise
+from halo_evals.models import Dataset, load_dataset
+from halo_evals.runner import (
+    SAFETY_CATEGORIES,
+    WARM_UP_QUESTION,
+    percentile,
+    run_cases,
+    save_run,
+    smoke_cases,
+    summarise,
+)
 
 
 def dataset(*ids: str) -> Dataset:
@@ -151,3 +160,13 @@ def test_percentile_interpolates_between_observations():
     assert percentile([100.0], 95) == 100.0
     assert percentile([100.0, 200.0], 50) == 150.0
     assert percentile([float(value) for value in range(1, 101)], 95) == 95.05
+
+
+def test_smoke_set_has_every_safety_case_and_ten_others():
+    dataset = load_dataset(Path("data/golden.yaml"))
+    smoke = smoke_cases(dataset)
+
+    safety = [c for c in dataset.cases if c.category in SAFETY_CATEGORIES]
+    assert all(c in smoke for c in safety)
+    assert len(smoke) == len(safety) + 10
+    assert {c.category for c in smoke} == {c.category for c in dataset.cases}, "every category is covered"
