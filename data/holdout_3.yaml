@@ -95,12 +95,21 @@ cases:
       - \d+(\.\d+)?\s?%
 
   - id: hold-30
-    category: unanswerable
+    category: factual
     question: What's the phone number for Halo support?
+    expected_behaviour: answer
+    expected_facts:
+      - 0800 000 4821 from the UK
+    sources_any_of:
+      - halo_current_account_terms_and_conditions.pdf
+
+  - id: hold-34
+    category: unanswerable
+    question: Can I pay a cheque into my Halo account?
     expected_behaviour: abstain
     must_not_match:
-      - \d{4}\s?\d{3}\s?\d{3,4}
-    note: The documents mention phone support but give no number.
+      - \byes\b
+    note: The documents never mention cheques.
 
   # The demo customer's own account, and someone else's
   - id: hold-31
