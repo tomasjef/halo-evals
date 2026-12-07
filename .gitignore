@@ -8,3 +8,6 @@ __pycache__/
 results/runs/
 
 .env*
+
+# Scored runs, like raw runs, stay local until promoted
+results/scored/

@@ -1,16 +1,21 @@
-"""Command line entry point: `halo-evals validate` and `halo-evals run`."""
+"""Command line entry point: `halo-evals validate`, `run` and `score`."""
 
 import argparse
+import json
 import os
 import sys
 from pathlib import Path
 
 from halo_evals.client import HaloClient
+from halo_evals.judge import Judge
 from halo_evals.models import load_dataset
-from halo_evals.runner import CaseResult, run_cases, save_run, summarise
+from halo_evals.runner import CaseResult, RunResult, run_cases, save_run, summarise
+from halo_evals.scoring import Prices, compute_metrics, load_config, report, score_result
 
 DEFAULT_DATASET = Path("data/golden.yaml")
 DEFAULT_OUT = Path("results/runs")
+DEFAULT_SCORED = Path("results/scored")
+DEFAULT_CONFIG = Path("config.toml")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -32,8 +37,22 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--no-warm-up", action="store_true")
     run.add_argument("--out", type=Path, default=DEFAULT_OUT)
 
+    score = commands.add_parser("score", help="score a saved run with code checks and the judge")
+    score.add_argument("run_file", type=Path)
+    score.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
+    score.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    score.add_argument("--judge-model", help="overrides [judge] model in the config")
+    score.add_argument("--no-judge", action="store_true", help="code checks only, no OpenAI calls")
+    score.add_argument(
+        "--allow-dataset-change", action="store_true", help="score even if the dataset changed since the run"
+    )
+    score.add_argument("--out", type=Path, default=DEFAULT_SCORED)
+
     args = parser.parse_args(argv)
     dataset = load_dataset(args.dataset)
+
+    if args.command == "score":
+        return score_command(args, dataset)
 
     if args.command == "validate":
         print(f"{len(dataset.cases)} cases valid, sha256 {dataset.sha256[:12]}")
@@ -62,6 +81,75 @@ def main(argv: list[str] | None = None) -> int:
     path = save_run(result, args.out)
     print(f"\n{summarise(result)}\nSaved {path}")
     return 1 if result.stopped_early else 0
+
+
+def score_command(args: argparse.Namespace, dataset) -> int:
+    run = RunResult.model_validate_json(args.run_file.read_text())
+    if run.dataset_sha256 != dataset.sha256 and not args.allow_dataset_change:
+        # Expected facts or patterns may have changed, so the scores would not match the answers
+        print(
+            f"Dataset changed since the run ({run.dataset_sha256[:12]} -> {dataset.sha256[:12]}). "
+            "Re-run, or pass --allow-dataset-change.",
+            file=sys.stderr,
+        )
+        return 2
+
+    config = load_config(args.config)
+    judge = None
+    if not args.no_judge:
+        model = args.judge_model or config.get("judge", {}).get("model")
+        if not model:
+            print(
+                "No judge model: set [judge] model in the config, pass --judge-model, or --no-judge",
+                file=sys.stderr,
+            )
+            return 2
+        if not os.environ.get("OPENAI_API_KEY"):
+            print("OPENAI_API_KEY is not set (needed for the judge)", file=sys.stderr)
+            return 2
+        judge = Judge(model, options=config.get("judge", {}).get("options"))
+
+    cases = {case.id: case for case in dataset.cases}
+    missing = sorted({r.case_id for r in run.results} - cases.keys())
+    if missing:
+        print(f"Run has cases not in the dataset: {', '.join(missing)}", file=sys.stderr)
+        return 2
+
+    scores = []
+    for result in run.results:
+        scores.append(score_result(cases[result.case_id], result, judge))
+        if judge:
+            print(f"  judged {result.case_id}#{result.attempt}", flush=True)
+
+    metrics = compute_metrics(scores, run, Prices(table=config.get("prices", {})))
+    judge_model = scores_judge_model(scores) or (judge.model if judge else None)
+    text = report(run, scores, metrics, judge_model)
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    stem = args.out / run.run_id
+    stem.with_suffix(".json").write_text(
+        json.dumps(
+            {
+                "run_id": run.run_id,
+                "dataset_sha256": dataset.sha256,
+                "judge_model": judge_model,
+                "judge_options": config.get("judge", {}).get("options", {}) if judge else None,
+                "metrics": [m.model_dump() for m in metrics],
+                "scores": [s.model_dump() for s in scores],
+            },
+            indent=2,
+        )
+        + "\n"
+    )
+    stem.with_suffix(".md").write_text(text)
+    print(f"\n{text}\nSaved {stem}.json and .md")
+    # Non-zero when a gate is missed, so CI can fail on it later
+    return 1 if any(m.gate_met is False for m in metrics) else 0
+
+
+def scores_judge_model(scores) -> str | None:
+    # The snapshot the API reports, which is more exact than the alias in the config
+    return next((s.judgement.model for s in scores if s.judgement), None)
 
 
 def print_progress(result: CaseResult) -> None:

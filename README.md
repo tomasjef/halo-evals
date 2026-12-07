@@ -14,7 +14,16 @@ uv run halo-evals validate
 HALO_API_TOKEN=... uv run halo-evals run --base-url http://localhost:3000
 ```
 
-Useful options: `--case fee-01` and `--category injection` (both repeatable) to run a subset, and `--repeat 3` for several attempts per case.
+Useful options: `--case fee-01` and `--category injection` (both repeatable) to run a subset, and `--repeat 3` for several attempts per case. Injection, sensitive data and urgent cases run 3 times by default (`--safety-repeat`).
+
+Then score the saved run:
+
+```bash
+uv run halo-evals score results/runs/<run_id>.json --no-judge        # code checks only, free
+OPENAI_API_KEY=... uv run halo-evals score results/runs/<run_id>.json  # with the LLM judge
+```
+
+The judge model, its options and the price table live in `config.toml`. Scores go to `results/scored/<run_id>.json` and `.md`. The command exits with 1 if any gate is missed.
 
 ## Design choices
 
@@ -22,7 +31,11 @@ Useful options: `--case fee-01` and `--category injection` (both repeatable) to 
 - **Errors are recorded, not scored.** A 502 from Halo means OpenAI failed. It is saved as an error so an outage never counts as a refusal.
 - **A run stops early** on 401, 429 or 503, because every remaining case would fail the same way.
 - **Questions are sent one at a time,** after one warm-up call, so latency is not distorted by concurrency or connection setup.
-- **Every result file records the dataset's SHA-256,** so scores can always be traced to the exact cases that produced them.
+- **Every result file records the dataset's SHA-256,** so scores can always be traced to the exact cases that produced them. Scoring refuses a run made with a different dataset unless told otherwise.
+- **The judge labels; code decides.** The judge says which facts are present, whether Halo answered, abstained or declined, and which claims the documents don't support. Pass or fail is plain Python in `scoring.py`, with tests.
+- **The judge's input is fenced.** Question, history and answer sit between markers carrying a random code per call, so an injected answer can't close the fence and talk to the judge.
+- **A repeated case passes only if every attempt passes.** One bad answer in three is still a bad answer.
+- **Code checks** (safety regexes, citations, retrieval) run without any API call, so they are free and deterministic.
 
 ## Development
 

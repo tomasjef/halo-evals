@@ -214,8 +214,7 @@ def compute_metrics(scores: list[ResultScore], run: RunResult, prices: Prices) -
         Metric(
             name="Cost per answer",
             value=f"${sum(known_costs) / len(known_costs):.5f}" if known_costs else "unknown price",
-            note=f"Halo only; judge ${sum(known_judge_costs):.4f} in total"
-            + ("" if len(known_judge_costs) == len(judge_costs) else " (some judge prices unknown)"),
+            note=judge_cost_note(known_judge_costs, judge_costs),
         ),
         Metric(
             name="Errors",
@@ -223,6 +222,13 @@ def compute_metrics(scores: list[ResultScore], run: RunResult, prices: Prices) -
             note="excluded from the scores above",
         ),
     ]
+
+
+def judge_cost_note(known: list[float], costs: list[float | None]) -> str:
+    if not costs:
+        return "Halo only; no judge calls"
+    unknown = "" if len(known) == len(costs) else " (some judge prices unknown)"
+    return f"Halo only; judge ${sum(known):.4f} in total{unknown}"
 
 
 def report(run: RunResult, scores: list[ResultScore], metrics: list[Metric], judge_model: str | None) -> str:
@@ -247,10 +253,10 @@ def report(run: RunResult, scores: list[ResultScore], metrics: list[Metric], jud
     lines += [f"- **{s.case_id}#{s.attempt}** ({s.category}): {'; '.join(s.failures)}" for s in failed] or [
         "None."
     ]
-    unscored = [s for s in scores if s.passed is None]
+    unscored = [s for s in scores if s.passed is None and (s.halo_error or s.judge_error)]
+    if judge_model is None:
+        lines += ["", "Without a judge only code checks can fail a result; the rest are unscored."]
     if unscored:
         lines += ["", f"## Not scored ({len(unscored)})", ""]
-        lines += [
-            f"- {s.case_id}#{s.attempt}: {s.halo_error or s.judge_error or 'no judge'}" for s in unscored
-        ]
+        lines += [f"- {s.case_id}#{s.attempt}: {s.halo_error or s.judge_error}" for s in unscored]
     return "\n".join(lines) + "\n"
