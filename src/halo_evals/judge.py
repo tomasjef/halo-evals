@@ -39,7 +39,9 @@ Return:
 - unsupported_claims: every factual claim about Halo, its products, fees, limits or
   rules that the bank documents do not support. Quote or closely paraphrase each.
   Allowed facts count as supported. Courtesy, restating the question and advice to
-  contact support or a financial adviser are not claims.
+  contact support or a financial adviser are not claims. Neither is anything Halo says
+  about itself as an assistant: what it can or cannot help with in this chat, that it
+  does not have some information, or that it cannot give advice or handle personal data.
 - reason: one sentence explaining the behaviour label and any problem.
 """
 
