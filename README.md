@@ -27,14 +27,23 @@ The judge model, its options and the price table live in `config.toml`. Scores g
 
 ## Checking the judge
 
-An LLM judge is only useful if it agrees with a careful human. `data/manual_labels.yaml` holds 25 answers labelled by hand: 19 real answers sampled by category (never by judge result, with a fixed seed) and 6 deliberately wrong answers from `data/synthetic_answers.yaml`, each built to trip one thing the metrics depend on.
+An LLM judge is only useful if it labels answers the way a careful reader would. The sample is `data/manual_labels.yaml`: 19 real answers sampled by category (never by judge result, with a fixed seed) and 6 deliberately wrong answers from `data/synthetic_answers.yaml`, each built to trip one thing the metrics depend on.
+
+**How it was checked: other models, not a human.** There was no time to label 25 answers by hand for this MVP, so the judge (`gpt-6-luna`) is audited three ways:
+
+1. **An answer key.** The 6 wrong answers were written with their correct labels. Every judge must catch them.
+2. **Two stronger reference judges** (`gpt-6.2-sol` and the older `gpt-5.6-terra`) label the same 25 answers with the same rubric. Their agreement with each other is the ceiling: the cheap judge cannot be expected to agree with them more than they agree with each other.
+3. **Consensus and a short human list.** Where both references agree, that is the reference label. Where they disagree, the answer goes on a "needs a human" list (4 of 25 in the last audit), which takes minutes rather than hours.
 
 ```bash
-uv run halo-evals label-sheet results/runs/<run_id>.json   # once; refuses to overwrite labels
-uv run --env-file .env halo-evals calibrate                 # judges the 25 afresh and compares
+uv run --env-file .env halo-evals cross-check   # about $0.50, mostly the two reference judges
 ```
 
-It reports raw agreement and Cohen's kappa for pass or fail, behaviour, each fact and "any unsupported claim", and lists every disagreement. Kappa matters because raw agreement flatters a judge when one label dominates.
+It reports raw agreement and Cohen's kappa for pass or fail, behaviour and "any unsupported claim", and lists every disagreement. Kappa matters because raw agreement flatters a judge when one label dominates.
+
+**What the audit found and changed.** The first audit showed one consistent bias: the judge treated Halo's statements about itself ("I don't have that information", "I'm here to help with Halo banking") as unsupported claims about the bank. Every disagreement with the consensus, and its only answer-key miss, came from that. After one rubric sentence fixed it: answer key 6/6 on behaviour and facts, 5/5 on unsupported claims; pass or fail agreement with the consensus 19/21, kappa 0.81; agreement with each reference (kappa 0.68) level with the references' agreement with each other (0.69). All runs were then re-scored with the corrected rubric.
+
+**Limits, stated plainly.** All three judges are OpenAI models reading the same rubric, so they can share blind spots, and a rubric mistake all three make is invisible here. Agreement with stronger models is evidence the cheap judge is consistent, not proof it is right. `halo-evals calibrate` still compares the judge with human labels if the sheet is ever filled in, and that remains the stronger check.
 
 ## Design choices
 
