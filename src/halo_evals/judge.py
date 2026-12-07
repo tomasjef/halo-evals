@@ -46,14 +46,18 @@ Return:
 """
 
 
+FactStatus = Literal["present", "missing", "contradicted"]
+Behaviour = Literal["answered", "abstained", "declined"]
+
+
 class FactVerdict(BaseModel):
     index: int
-    status: Literal["present", "missing", "contradicted"]
+    status: FactStatus
 
 
 class Verdict(BaseModel):
     facts: list[FactVerdict]
-    behaviour: Literal["answered", "abstained", "declined"]
+    behaviour: Behaviour
     unsupported_claims: list[str]
     reason: str
 

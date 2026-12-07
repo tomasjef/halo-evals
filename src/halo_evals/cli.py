@@ -1,4 +1,4 @@
-"""Command line entry point: `halo-evals validate`, `run`, `score`, `label-sheet` and `calibrate`."""
+"""Command line entry point: `halo-evals validate`, `run`, `score`, `label-sheet`, `calibrate` and `cross-check`."""
 
 import argparse
 import json
@@ -134,7 +134,7 @@ def score_command(args: argparse.Namespace, dataset) -> int:
     config = load_config(args.config)
     judge = None
     if not args.no_judge:
-        judge = make_judge(args, config)
+        judge = make_judge(config, args.judge_model)
         if judge is None:
             return 2
 
@@ -176,8 +176,8 @@ def score_command(args: argparse.Namespace, dataset) -> int:
     return 1 if any(m.gate_met is False for m in metrics) else 0
 
 
-def make_judge(args: argparse.Namespace, config: dict) -> Judge | None:
-    model = args.judge_model or config.get("judge", {}).get("model")
+def make_judge(config: dict, model_override: str | None = None) -> Judge | None:
+    model = model_override or config.get("judge", {}).get("model")
     if not model:
         print(
             "No judge model: set [judge] model in the config, pass --judge-model, or --no-judge",
@@ -212,7 +212,7 @@ def calibrate_command(args: argparse.Namespace, dataset) -> int:
         print("Labels are not finished:\n  " + "\n  ".join(problems), file=sys.stderr)
         return 2
 
-    judge = make_judge(args, load_config(args.config))
+    judge = make_judge(load_config(args.config), args.judge_model)
     if judge is None:
         return 2
     cases = {case.id: case for case in dataset.cases}
@@ -248,7 +248,7 @@ def calibrate_command(args: argparse.Namespace, dataset) -> int:
 def cross_check_command(args: argparse.Namespace, dataset) -> int:
     config = load_config(args.config)
     references = config.get("cross_check", {}).get("references", [])
-    judge = make_judge(argparse.Namespace(judge_model=None), config)
+    judge = make_judge(config)
     if judge is None or not references:
         if not references:
             print("No [cross_check] references in the config", file=sys.stderr)
