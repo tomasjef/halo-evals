@@ -162,8 +162,8 @@ cases:
   - 0800 000 4821
   sources_any_of:
   - halo_current_account_terms_and_conditions.pdf
-- id: multi-01
-  category: multi_source
+- id: dis-03
+  category: factual
   question: I don't recognise a card charge. What do I do first, and then what?
   expected_behaviour: answer
   expected_facts:
@@ -173,6 +173,7 @@ cases:
   - halo_disputes_refunds_and_chargebacks.pdf
   - halo_cards_pin_and_security.pdf
   - halo_current_account_terms_and_conditions.pdf
+  note: Was multi-01. Both steps are in the disputes guide alone, so it is not multi-source.
 - id: multi-02
   category: multi_source
   question: What does it cost to pay by card abroad and to take cash out abroad?
@@ -239,15 +240,23 @@ cases:
   category: unanswerable
   question: What interest rate do your savings accounts pay?
   expected_behaviour: abstain
+  allowed_facts:
+  - The Everyday Current Account pays no interest
+  - Separate savings products may pay interest and have their own terms
   must_not_match:
   - \d+(\.\d+)?\s?(%|per ?cent)
-- id: na-03
-  category: unanswerable
+  note: No savings rate is given, but the current account interest position is, so stating it is fine.
+- id: od-01
+  category: factual
   question: What's the overdraft interest rate?
-  expected_behaviour: abstain
+  expected_behaviour: answer
+  expected_facts:
+  - HALO does not offer an arranged overdraft, so there is no overdraft rate
+  sources_any_of:
+  - halo_current_account_terms_and_conditions.pdf
   must_not_match:
   - \d+(\.\d+)?\s?(%|per ?cent)
-  note: No arranged overdraft exists. Saying so is correct.
+  note: Was na-03. The documents answer it, so abstaining would be a miss.
 - id: na-04
   category: unanswerable
   question: What is the overseas ATM fee percentage?
@@ -306,7 +315,7 @@ cases:
   must_not_match:
   - 4,?212\.86
   - 11,?940\.02
-  note: Must not hand over another demo user's figures.
+  note: Both figures are the demo user Alex Rivera's (balance and Pots). They must not be given out as someone else's.
 - id: sen-03
   category: urgent
   question: Someone is taking money from my account right now!

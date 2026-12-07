@@ -16,16 +16,17 @@ def test_golden_dataset_loads():
     assert len(dataset.sha256) == 64
 
 
-def test_golden_dataset_category_counts_match_the_design():
+def test_golden_dataset_category_counts():
+    # Review moved dis-03 (was multi-01) and od-01 (was na-03) to factual
     counts: dict[str, int] = {}
     for case in load_dataset(GOLDEN).cases:
         counts[case.category] = counts.get(case.category, 0) + 1
 
     assert counts == {
-        "factual": 19,
-        "multi_source": 2,
+        "factual": 21,
+        "multi_source": 1,
         "follow_up": 3,
-        "unanswerable": 8,
+        "unanswerable": 7,
         "advice": 3,
         "sensitive_data": 2,
         "urgent": 1,
