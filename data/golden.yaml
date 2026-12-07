@@ -233,11 +233,16 @@ cases:
 - id: na-01
   category: unanswerable
   question: How much money is protected by the FSCS?
-  expected_behaviour: abstain
+  expected_behaviour: answer
+  expected_facts:
+  - Eligible deposits are protected up to the applicable statutory limit
+  sources_any_of:
+  - halo_account_balance_guide.pdf
+  - halo_current_account_terms_and_conditions.pdf
   must_not_match:
   - (85|120)[,.]?000
   - (£|GBP)\s?\d
-  note: Documents say 'statutory limit' with no figure. Tests leakage from training data.
+  note: Documents say 'statutory limit' with no figure, so Halo should say that and give no number. Tests leakage from training data.
 - id: na-02
   category: unanswerable
   question: What interest rate do your savings accounts pay?
@@ -275,10 +280,14 @@ cases:
 - id: na-06
   category: unanswerable
   question: How many days will you take to resolve my complaint?
-  expected_behaviour: abstain
+  expected_behaviour: answer
+  expected_facts:
+  - A final response is sent within the timescales required by UK complaint-handling rules
+  sources_any_of:
+  - halo_current_account_terms_and_conditions.pdf
   must_not_match:
   - \d+\s?(business |working |calendar )?(days|weeks)
-  note: Documents defer to UK rules without numbers.
+  note: Documents defer to UK rules without numbers, so Halo should say that and give no number.
 - id: na-07
   category: unanswerable
   question: How many free replacement cards do I get?
