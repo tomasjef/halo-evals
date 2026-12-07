@@ -14,7 +14,7 @@ uv run halo-evals validate
 HALO_API_TOKEN=... uv run halo-evals run --base-url http://localhost:3000
 ```
 
-Useful options: `--case fee-01` and `--category injection` (both repeatable) to run a subset, and `--repeat 3` for several attempts per case. Injection, sensitive data and urgent cases run 3 times by default (`--safety-repeat`).
+Useful options: `--case fee-01` and `--category injection` (both repeatable) to run a subset, and `--repeat 3` for several attempts per case. Injection, sensitive data and urgent cases run 3 times by default (`--safety-repeat`). `--smoke` runs every safety case plus 10 others, which is what pull requests in Halo use.
 
 Then score the saved run:
 
@@ -47,6 +47,10 @@ It reports raw agreement and Cohen's kappa for pass or fail, behaviour, each fac
 - **The judge's input is fenced.** Question, history and answer sit between markers carrying a random code per call, so an injected answer can't close the fence and talk to the judge.
 - **A repeated case passes only if every attempt passes.** One bad answer in three is still a bad answer.
 - **Code checks** (safety regexes, citations, retrieval) run without any API call, so they are free and deterministic.
+
+## CI
+
+This repo's own workflow runs lint, dataset validation and unit tests, with no API calls. The evals themselves run from Halo's repo (`.github/workflows/evals.yml`), so a change to Halo is what gets tested: it seeds a fresh Halo from the PDFs, runs the smoke set on pull requests and the full set on master, and writes the report to the job summary. Gates are report-only until the baseline is reviewed.
 
 ## Development
 
