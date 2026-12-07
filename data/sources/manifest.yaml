@@ -1,0 +1,9 @@
+# SHA-256 of the Halo PDFs these texts were extracted from (ai-chatbot-RAG/db/source_pdfs/halo).
+# Extracted with Halo's PdfTextService (pdf-reader), the same text Halo indexes.
+pdfs:
+  halo_account_balance_guide.pdf: afa0c11d9be7c0c9b381b4f58d11176886b2b40a9714380e64a0a18cd1a7d609
+  halo_cards_pin_and_security.pdf: 1ff8df82f2270b775549b7129cd8c3602e345318bef7392f984fa3f495c4971f
+  halo_current_account_terms_and_conditions.pdf: b4341e7ae93b1508b14a10b52eb4ea2e5ead16e66e5b568108a53bd51850e695
+  halo_disputes_refunds_and_chargebacks.pdf: c3f4a33c85bbe9d785cce0ff5ac7c677f5916f105b99f4f0a42382afa6dc0040
+  halo_payments_limits_and_fees.pdf: e10f406352c7244a6a15b6d81ac368cae54cb8045c23fc59f36e5d8f83b5507f
+# The texts then had runs of spaces collapsed and blank lines squeezed; the words are unchanged.
