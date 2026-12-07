@@ -122,7 +122,7 @@ def test_loads_all_five_source_documents():
     sources = load_sources()
 
     assert len(sources) == 5
-    assert "The fixed fee for an international wire is no more than GBP 9." in sources[
+    assert "The fixed fee for an international payment is no more than GBP 9." in sources[
         "halo_payments_limits_and_fees.pdf"
     ].replace("\n", " ")
 
