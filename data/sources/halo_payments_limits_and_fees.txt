@@ -30,14 +30,14 @@ number, and account type. The customer may approve the transfer with a PIN, secu
 
 code, fingerprint, or face recognition.
 
-Wire transfer fees
+International payment fees
 
-HALO uses the phrase wire transfer for international bank transfers and foreign-currency
-payments. UK transfers cost GBP 0. International wires show the exchange rate, estimated
+International payments are transfers to banks outside the UK and foreign-currency
+payments. UK transfers cost GBP 0. International payments show the exchange rate,
 
-arrival time, fixed fee, and variable fee in the app before confirmation.
+estimated arrival time, fixed fee, and variable fee in the app before confirmation.
 
-The fixed fee for an international wire is no more than GBP 9. The variable fee is
+The fixed fee for an international payment is no more than GBP 9. The variable fee is
 
 between 0% and 1.80%, depending on destination, currency, route, and payment partner.
 The exact fee must be shown before the customer approves the transfer.
