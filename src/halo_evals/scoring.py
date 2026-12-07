@@ -11,7 +11,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from halo_evals.checks import CheckResult, run_checks
-from halo_evals.judge import Judge, JudgeError, Judgement
+from halo_evals.judge import Judge, JudgeError, Judgement, Verdict
 from halo_evals.models import Case
 from halo_evals.runner import CaseResult, RunResult, percentile
 
@@ -65,7 +65,11 @@ def score_result(case: Case, result: CaseResult, judge: Judge | None) -> ResultS
 
 
 def judgement_failures(case: Case, judgement: Judgement) -> list[str]:
-    verdict = judgement.verdict
+    return verdict_failures(case, judgement.verdict)
+
+
+def verdict_failures(case: Case, verdict: Verdict) -> list[str]:
+    # Shared by the judge and by human labels, so calibration compares labels under the same rules
     failures = []
     if case.expected_behaviour == "answer":
         if verdict.behaviour != "answered":
