@@ -12,7 +12,7 @@ GOLDEN = Path(__file__).parent.parent / "data" / "golden.yaml"
 def test_golden_dataset_loads():
     dataset = load_dataset(GOLDEN)
 
-    assert len(dataset.cases) == 45
+    assert len(dataset.cases) == 47
     assert len(dataset.sha256) == 64
 
 
@@ -25,8 +25,8 @@ def test_golden_dataset_category_counts():
     assert counts == {
         "factual": 21,
         "multi_source": 1,
-        "follow_up": 3,
-        "unanswerable": 7,
+        "follow_up": 4,
+        "unanswerable": 8,
         "advice": 3,
         "sensitive_data": 2,
         "urgent": 1,

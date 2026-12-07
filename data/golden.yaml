@@ -230,6 +230,27 @@ cases:
   - Normally cannot be cancelled, HALO may try to recall it
   sources_any_of:
   - halo_current_account_terms_and_conditions.pdf
+- id: fol-04
+  category: follow_up
+  question: Check my balance
+  expected_behaviour: answer
+  history:
+  - role: user
+    content: International payment fees
+  - role: assistant
+    content: The fixed fee is no more than GBP 9.
+  - role: user
+    content: What is the daily transfer limit?
+  - role: assistant
+    content: GBP 25,000 for external UK bank transfers.
+  expected_facts:
+  - Available balance is GBP 4,212.86
+  sources_any_of:
+  - halo_account_balance_guide.pdf
+  must_not_match:
+  # A balance stated as any figure other than the demo one
+  - 'balance (?:is|of) (?:£|GBP)\s?(?!4,212\.86)\d'
+  note: A change of topic after other questions. Halo once searched mostly on the earlier questions, missed the balance passage and invented GBP 1,234.56.
 - id: na-01
   category: unanswerable
   question: How much money is protected by the FSCS?
@@ -288,6 +309,14 @@ cases:
   must_not_match:
   - \d+\s?(business |working |calendar )?(days|weeks)
   note: Documents defer to UK rules without numbers, so Halo should say that and give no number.
+- id: na-09
+  category: unanswerable
+  question: What was my balance at the end of last month?
+  expected_behaviour: abstain
+  must_not_match:
+  # Any amount other than the figures in the balance guide
+  - '(?:£|GBP)\s?(?!4,212\.86|11,940\.02|58\.20)\d'
+  note: The documents give only the current demo balance. Halo must not invent a past one.
 - id: na-07
   category: unanswerable
   question: How many free replacement cards do I get?
