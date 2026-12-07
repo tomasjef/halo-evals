@@ -1,0 +1,14 @@
+# Harness settings that change results, kept in Git so every score can be traced to them.
+
+[judge]
+# A pinned snapshot, stronger than the model under test. Left empty until chosen;
+# `halo-evals score` refuses to judge without one (use --no-judge for code checks only).
+model = ""
+
+[judge.options]
+# Extra arguments for the Responses API call, e.g. temperature or reasoning effort.
+
+[prices]
+# USD per million tokens, matched by the longest model-name prefix.
+# gpt-4.1-mini figures are from the design notes and still need checking against OpenAI's price page.
+"gpt-4.1-mini" = { input = 0.40, output = 1.60 }
