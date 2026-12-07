@@ -1,9 +1,11 @@
 # Harness settings that change results, kept in Git so every score can be traced to them.
 
 [judge]
-# Stronger than the model under test (gpt-4.1-mini). OpenAI lists no dated snapshot for it,
-# so each scored file records the model name the API actually reported.
-model = "gpt-6.2-sol"
+# Cheapest current model with reasoning and structured outputs. It is a newer generation than
+# the model under test (gpt-4.1-mini); whether it judges well enough is measured against manual
+# labels, not assumed. Fallback if agreement is poor: gpt-6.2-sol ($2 / $10).
+# OpenAI lists no dated snapshot, so each scored file records the model name the API reported.
+model = "gpt-6-luna"
 
 [judge.options]
 # Extra arguments for the Responses API call. Effort is set explicitly so a change to
@@ -14,4 +16,5 @@ reasoning = { effort = "medium" }
 # USD per million tokens, matched by the longest model-name prefix.
 # Checked against OpenAI's pricing page on 2026-12-07 (standard tier, prompts under 272K tokens).
 "gpt-4.1-mini" = { input = 0.40, output = 1.60 }
+"gpt-6-luna" = { input = 0.10, output = 0.50 }
 "gpt-6.2-sol" = { input = 2.00, output = 10.00 }
