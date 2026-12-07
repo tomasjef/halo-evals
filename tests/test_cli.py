@@ -75,3 +75,27 @@ def test_score_needs_a_judge_model(tmp_path, capsys):
 
     assert code == 2
     assert "No judge model" in capsys.readouterr().err
+
+
+def test_label_sheet_never_overwrites_labels(tmp_path, capsys):
+    sheet = tmp_path / "labels.yaml"
+    sheet.write_text("my labels")
+
+    code = main(["label-sheet", str(saved_run(tmp_path)), "--dataset", DATASET, "--out", str(sheet)])
+
+    assert code == 2
+    assert sheet.read_text() == "my labels"
+    assert "--force" in capsys.readouterr().err
+
+
+def test_calibrate_refuses_unfinished_labels(tmp_path, capsys):
+    sheet = tmp_path / "labels.yaml"
+    sheet.write_text(
+        "items:\n- id: L01\n  source: synthetic S1\n  case_id: fee-01\n  question: Fee?\n"
+        "  expected_behaviour: answer\n  expected_facts: [No more than GBP 9]\n  answer: GBP 15\n"
+    )
+
+    code = main(["calibrate", "--labels", str(sheet), "--dataset", DATASET])
+
+    assert code == 2
+    assert "L01: no behaviour" in capsys.readouterr().err

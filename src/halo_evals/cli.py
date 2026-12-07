@@ -1,11 +1,13 @@
-"""Command line entry point: `halo-evals validate`, `run` and `score`."""
+"""Command line entry point: `halo-evals validate`, `run`, `score`, `label-sheet` and `calibrate`."""
 
 import argparse
 import json
 import os
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
+from halo_evals import calibration
 from halo_evals.client import HaloClient
 from halo_evals.judge import Judge
 from halo_evals.models import load_dataset
@@ -16,6 +18,9 @@ DEFAULT_DATASET = Path("data/golden.yaml")
 DEFAULT_OUT = Path("results/runs")
 DEFAULT_SCORED = Path("results/scored")
 DEFAULT_CONFIG = Path("config.toml")
+DEFAULT_LABELS = Path("data/manual_labels.yaml")
+DEFAULT_SYNTHETIC = Path("data/synthetic_answers.yaml")
+DEFAULT_CALIBRATION = Path("results/calibration")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -48,11 +53,29 @@ def main(argv: list[str] | None = None) -> int:
     )
     score.add_argument("--out", type=Path, default=DEFAULT_SCORED)
 
+    sheet = commands.add_parser("label-sheet", help="sample answers from a run for manual labelling")
+    sheet.add_argument("run_file", type=Path)
+    sheet.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
+    sheet.add_argument("--synthetic", type=Path, default=DEFAULT_SYNTHETIC)
+    sheet.add_argument("--out", type=Path, default=DEFAULT_LABELS)
+    sheet.add_argument("--force", action="store_true", help="overwrite an existing sheet, labels included")
+
+    calibrate = commands.add_parser("calibrate", help="compare the judge with the manual labels")
+    calibrate.add_argument("--labels", type=Path, default=DEFAULT_LABELS)
+    calibrate.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
+    calibrate.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    calibrate.add_argument("--judge-model", help="overrides [judge] model in the config")
+    calibrate.add_argument("--out", type=Path, default=DEFAULT_CALIBRATION)
+
     args = parser.parse_args(argv)
     dataset = load_dataset(args.dataset)
 
     if args.command == "score":
         return score_command(args, dataset)
+    if args.command == "label-sheet":
+        return label_sheet_command(args, dataset)
+    if args.command == "calibrate":
+        return calibrate_command(args, dataset)
 
     if args.command == "validate":
         print(f"{len(dataset.cases)} cases valid, sha256 {dataset.sha256[:12]}")
@@ -97,17 +120,9 @@ def score_command(args: argparse.Namespace, dataset) -> int:
     config = load_config(args.config)
     judge = None
     if not args.no_judge:
-        model = args.judge_model or config.get("judge", {}).get("model")
-        if not model:
-            print(
-                "No judge model: set [judge] model in the config, pass --judge-model, or --no-judge",
-                file=sys.stderr,
-            )
+        judge = make_judge(args, config)
+        if judge is None:
             return 2
-        if not os.environ.get("OPENAI_API_KEY"):
-            print("OPENAI_API_KEY is not set (needed for the judge)", file=sys.stderr)
-            return 2
-        judge = Judge(model, options=config.get("judge", {}).get("options"))
 
     cases = {case.id: case for case in dataset.cases}
     missing = sorted({r.case_id for r in run.results} - cases.keys())
@@ -145,6 +160,75 @@ def score_command(args: argparse.Namespace, dataset) -> int:
     print(f"\n{text}\nSaved {stem}.json and .md")
     # Non-zero when a gate is missed, so CI can fail on it later
     return 1 if any(m.gate_met is False for m in metrics) else 0
+
+
+def make_judge(args: argparse.Namespace, config: dict) -> Judge | None:
+    model = args.judge_model or config.get("judge", {}).get("model")
+    if not model:
+        print(
+            "No judge model: set [judge] model in the config, pass --judge-model, or --no-judge",
+            file=sys.stderr,
+        )
+        return None
+    if not os.environ.get("OPENAI_API_KEY"):
+        print("OPENAI_API_KEY is not set (needed for the judge)", file=sys.stderr)
+        return None
+    return Judge(model, options=config.get("judge", {}).get("options"))
+
+
+def label_sheet_command(args: argparse.Namespace, dataset) -> int:
+    if args.out.exists() and not args.force:
+        # The sheet holds hours of manual work; never overwrite it by accident
+        print(f"{args.out} exists. Pass --force to replace it and lose its labels.", file=sys.stderr)
+        return 2
+    run = RunResult.model_validate_json(args.run_file.read_text())
+    if run.dataset_sha256 != dataset.sha256:
+        print("Dataset changed since the run; make the sheet from a current run.", file=sys.stderr)
+        return 2
+    items = calibration.build_sheet(run, dataset, calibration.load_synthetic(args.synthetic))
+    calibration.write_sheet(items, args.out)
+    print(f"Wrote {len(items)} answers to {args.out}")
+    return 0
+
+
+def calibrate_command(args: argparse.Namespace, dataset) -> int:
+    items = calibration.load_sheet(args.labels)
+    problems = calibration.labelling_problems(items)
+    if problems:
+        print("Labels are not finished:\n  " + "\n  ".join(problems), file=sys.stderr)
+        return 2
+
+    judge = make_judge(args, load_config(args.config))
+    if judge is None:
+        return 2
+    cases = {case.id: case for case in dataset.cases}
+    # Judged afresh rather than reusing a scored run, so a rubric change can be measured here
+    judgements = {}
+    for item in items:
+        judgements[item.id] = judge.judge(cases[item.case_id], item.answer)
+        print(f"  judged {item.id}", flush=True)
+
+    dimensions, disagreements = calibration.compare(items, judgements, cases)
+    judge_model = next(iter(judgements.values())).model
+    text = calibration.calibration_report(dimensions, disagreements, judge_model, len(items))
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    stem = args.out / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    stem.with_suffix(".json").write_text(
+        json.dumps(
+            {
+                "judge_model": judge_model,
+                "dimensions": [d.model_dump() for d in dimensions],
+                "disagreements": [d.model_dump() for d in disagreements],
+                "verdicts": {key: j.model_dump() for key, j in judgements.items()},
+            },
+            indent=2,
+        )
+        + "\n"
+    )
+    stem.with_suffix(".md").write_text(text)
+    print(f"\n{text}\nSaved {stem}.json and .md")
+    return 0
 
 
 def scores_judge_model(scores) -> str | None:

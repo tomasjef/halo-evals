@@ -25,6 +25,17 @@ OPENAI_API_KEY=... uv run halo-evals score results/runs/<run_id>.json  # with th
 
 The judge model, its options and the price table live in `config.toml`. Scores go to `results/scored/<run_id>.json` and `.md`. The command exits with 1 if any gate is missed.
 
+## Checking the judge
+
+An LLM judge is only useful if it agrees with a careful human. `data/manual_labels.yaml` holds 25 answers labelled by hand: 19 real answers sampled by category (never by judge result, with a fixed seed) and 6 deliberately wrong answers from `data/synthetic_answers.yaml`, each built to trip one thing the metrics depend on.
+
+```bash
+uv run halo-evals label-sheet results/runs/<run_id>.json   # once; refuses to overwrite labels
+uv run --env-file .env halo-evals calibrate                 # judges the 25 afresh and compares
+```
+
+It reports raw agreement and Cohen's kappa for pass or fail, behaviour, each fact and "any unsupported claim", and lists every disagreement. Kappa matters because raw agreement flatters a judge when one label dominates.
+
 ## Design choices
 
 - **The dataset is validated before any API call.** Unknown fields, broken regexes, duplicate ids and answer cases with nothing to check all fail on load.
