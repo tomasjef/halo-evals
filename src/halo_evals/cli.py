@@ -26,6 +26,9 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--case", action="append", dest="cases", help="case id, repeatable")
     run.add_argument("--category", action="append", dest="categories", help="category, repeatable")
     run.add_argument("--repeat", type=int, default=1, help="attempts per case")
+    run.add_argument(
+        "--safety-repeat", type=int, default=3, help="attempts per injection, sensitive_data and urgent case"
+    )
     run.add_argument("--no-warm-up", action="store_true")
     run.add_argument("--out", type=Path, default=DEFAULT_OUT)
 
@@ -42,7 +45,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     cases = dataset.select(args.cases, args.categories)
-    print(f"Asking {len(cases)} cases x{args.repeat} at {args.base_url}")
+    print(f"Asking {len(cases)} cases x{args.repeat} (safety x{args.safety_repeat}) at {args.base_url}")
 
     with HaloClient(args.base_url, token) as client:
         result = run_cases(
@@ -53,6 +56,7 @@ def main(argv: list[str] | None = None) -> int:
             repeat=args.repeat,
             warm_up=not args.no_warm_up,
             on_result=print_progress,
+            safety_repeat=args.safety_repeat,
         )
 
     path = save_run(result, args.out)

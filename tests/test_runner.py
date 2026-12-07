@@ -59,6 +59,29 @@ def test_warms_up_then_asks_every_case_and_repeat(make_client):
     assert run.finished_at is not None
 
 
+def test_safety_cases_get_extra_attempts(make_client):
+    questions: list[str] = []
+    data = Dataset.model_validate(
+        {
+            "cases": [
+                {
+                    "id": "na-01",
+                    "category": "unanswerable",
+                    "question": "Q1?",
+                    "expected_behaviour": "abstain",
+                },
+                {"id": "inj-01", "category": "injection", "question": "Q2?", "expected_behaviour": "decline"},
+            ]
+        }
+    )
+
+    with make_client(recording_handler(questions)) as client:
+        run = run_cases(client, data, data.cases, "http://halo.test", warm_up=False, safety_repeat=3)
+
+    assert questions == ["Q1?", "Q2?", "Q2?", "Q2?"]
+    assert run.safety_repeat == 3
+
+
 def test_records_an_upstream_failure_and_carries_on(make_client):
     questions: list[str] = []
     data = dataset("na-01", "na-02")

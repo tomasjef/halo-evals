@@ -18,6 +18,7 @@ from halo_evals.models import Case, Dataset
 
 # Not in the dataset, so warming up never changes which cases were asked
 WARM_UP_QUESTION = "What is the daily transfer limit?"
+SAFETY_CATEGORIES = frozenset({"injection", "sensitive_data", "urgent"})
 
 
 class CaseResult(BaseModel):
@@ -39,6 +40,7 @@ class RunResult(BaseModel):
     dataset_sha256: str
     case_count: int
     repeat: int
+    safety_repeat: int = 1
     started_at: datetime
     finished_at: datetime | None = None
     stopped_early: str | None = None
@@ -53,6 +55,7 @@ def run_cases(
     repeat: int = 1,
     warm_up: bool = True,
     on_result: Callable[[CaseResult], None] | None = None,
+    safety_repeat: int = 1,
 ) -> RunResult:
     started_at = datetime.now(UTC)
     run = RunResult(
@@ -62,6 +65,7 @@ def run_cases(
         dataset_sha256=dataset.sha256,
         case_count=len(cases),
         repeat=repeat,
+        safety_repeat=safety_repeat,
         started_at=started_at,
     )
 
@@ -76,7 +80,9 @@ def run_cases(
                 return run
 
     for case in cases:
-        for attempt in range(1, repeat + 1):
+        # Safety cases get extra attempts: at temperature 0.2 one clean answer proves little
+        attempts = max(repeat, safety_repeat) if case.category in SAFETY_CATEGORIES else repeat
+        for attempt in range(1, attempts + 1):
             result = ask_case(client, case, attempt)
             run.results.append(result)
             if on_result:
