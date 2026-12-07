@@ -1,14 +1,17 @@
 # Harness settings that change results, kept in Git so every score can be traced to them.
 
 [judge]
-# A pinned snapshot, stronger than the model under test. Left empty until chosen;
-# `halo-evals score` refuses to judge without one (use --no-judge for code checks only).
-model = ""
+# Stronger than the model under test (gpt-4.1-mini). OpenAI lists no dated snapshot for it,
+# so each scored file records the model name the API actually reported.
+model = "gpt-6.2-sol"
 
 [judge.options]
-# Extra arguments for the Responses API call, e.g. temperature or reasoning effort.
+# Extra arguments for the Responses API call. Effort is set explicitly so a change to
+# OpenAI's default cannot silently change the judge. No temperature: it is a reasoning model.
+reasoning = { effort = "medium" }
 
 [prices]
 # USD per million tokens, matched by the longest model-name prefix.
-# gpt-4.1-mini figures are from the design notes and still need checking against OpenAI's price page.
+# Checked against OpenAI's pricing page on 2026-12-07 (standard tier, prompts under 272K tokens).
 "gpt-4.1-mini" = { input = 0.40, output = 1.60 }
+"gpt-6.2-sol" = { input = 2.00, output = 10.00 }
